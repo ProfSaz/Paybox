@@ -242,7 +242,7 @@ func (c *Client) RefundPayment(ctx context.Context, req processor.RefundRequest)
 // VerifyWebhook verifies a Square webhook signature.
 //
 // Square uses HMAC-SHA256 to sign webhooks. Pass the raw request body
-// as payload and the x-square-hmacsha256-signature header as signature.
+// as payload and the request headers (r.Header).
 //
 // You must configure WebhookSignatureKey and WebhookNotificationURL in Config —
 // Square's HMAC is computed over (notificationURL + body), so verification

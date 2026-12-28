@@ -526,6 +526,12 @@ func mapOrder(data map[string]interface{}) *processor.Payment {
 						if captureID, ok := capture["id"].(string); ok {
 							p.Metadata["capture_id"] = captureID
 						}
+						// A capture response has the amount here and not on the unit
+						if amount, ok := capture["amount"].(map[string]interface{}); ok && p.Amount == 0 {
+							value, _ := amount["value"].(string)
+							p.Currency, _ = amount["currency_code"].(string)
+							p.Amount = parseAmount(value, p.Currency)
+						}
 					}
 				}
 			}

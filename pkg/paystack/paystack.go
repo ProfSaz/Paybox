@@ -243,7 +243,7 @@ func (c *Client) RefundPayment(ctx context.Context, req processor.RefundRequest)
 // VerifyWebhook verifies a Paystack webhook signature.
 //
 // Paystack signs webhooks with HMAC SHA512 using your secret key.
-// Pass the raw request body as payload and the x-paystack-signature header as signature.
+// Pass the raw request body as payload and the request headers (r.Header).
 func (c *Client) VerifyWebhook(payload []byte, headers http.Header) (*processor.WebhookEvent, error) {
 	if c.secretKey == "" {
 		return nil, fmt.Errorf("paystack: secret key not configured")

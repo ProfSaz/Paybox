@@ -71,10 +71,15 @@ The whole point of PayBox — swap providers with two lines:
 stripeProc := stripe.New(os.Getenv("STRIPE_SECRET_KEY"))
 
 // Square — server-side completion, different auth
-squareProc := square.New(os.Getenv("SQUARE_ACCESS_TOKEN"), os.Getenv("SQUARE_LOCATION_ID"))
+squareProc := square.New(os.Getenv("SQUARE_ACCESS_TOKEN"), os.Getenv("SQUARE_LOCATION_ID"),
+    square.Config{UseSandbox: true}) // leave out for production
 
 // PayPal — OAuth2, redirect-based flow
-paypalProc := paypal.New(os.Getenv("PAYPAL_CLIENT_ID"), os.Getenv("PAYPAL_SECRET"))
+paypalProc, err := paypal.New(paypal.Config{
+    ClientID:     os.Getenv("PAYPAL_CLIENT_ID"),
+    ClientSecret: os.Getenv("PAYPAL_CLIENT_SECRET"),
+    UseSandbox:   true, // leave out for production
+})
 
 // Paystack — Bearer token, redirect-based flow
 paystackProc := paystack.New(os.Getenv("PAYSTACK_SECRET_KEY"))
@@ -82,6 +87,9 @@ paystackProc := paystack.New(os.Getenv("PAYSTACK_SECRET_KEY"))
 // Your payment logic stays the same
 func processPayment(proc processor.PaymentProcessor) {
     payment, err := proc.CreatePayment(ctx, request)
+    if err != nil {
+        log.Fatal(err)
+    }
 
     switch payment.Status {
     case processor.StatusSucceeded:

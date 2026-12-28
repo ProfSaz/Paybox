@@ -229,3 +229,18 @@ func TestClassifyError(t *testing.T) {
 		t.Errorf("expected ErrRateLimited, got %v", err)
 	}
 }
+
+func TestMapOrder_CaptureAmount(t *testing.T) {
+	// PayPal's capture response has no amount on the purchase unit
+	p := mapOrder(map[string]interface{}{
+		"id": "O1", "status": "COMPLETED",
+		"purchase_units": []interface{}{map[string]interface{}{
+			"payments": map[string]interface{}{"captures": []interface{}{map[string]interface{}{
+				"id": "C1", "amount": map[string]interface{}{"value": "19.99", "currency_code": "USD"},
+			}}},
+		}},
+	})
+	if p.Amount != 1999 || p.Currency != "USD" || GetCaptureID(p) != "C1" {
+		t.Errorf("got %d %s, capture %s; want 1999 USD, capture C1", p.Amount, p.Currency, GetCaptureID(p))
+	}
+}

@@ -45,7 +45,7 @@ func main() {
 	}
 
 	if clientID := os.Getenv("PAYPAL_CLIENT_ID"); clientID != "" {
-		secret := os.Getenv("PAYPAL_SECRET")
+		secret := os.Getenv("PAYPAL_CLIENT_SECRET")
 		if secret != "" {
 			paypalProc, err := paypal.New(paypal.Config{
 				ClientID:     clientID,
@@ -68,7 +68,7 @@ func main() {
 		fmt.Println("  SQUARE_ACCESS_TOKEN=...")
 		fmt.Println("  SQUARE_LOCATION_ID=...")
 		fmt.Println("  PAYPAL_CLIENT_ID=...")
-		fmt.Println("  PAYPAL_SECRET=...")
+		fmt.Println("  PAYPAL_CLIENT_SECRET=...")
 		fmt.Println("  PAYSTACK_SECRET_KEY=sk_test_...")
 		os.Exit(1)
 	}

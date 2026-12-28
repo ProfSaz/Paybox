@@ -189,15 +189,19 @@ func (c *Client) RefundPayment(ctx context.Context, req processor.RefundRequest)
 // Usage in an HTTP handler:
 //
 //	body, _ := io.ReadAll(r.Body)
-//	sig := r.Header.Get("Stripe-Signature")
-//	event, err := proc.VerifyWebhook(body, sig)
+//	event, err := proc.VerifyWebhook(body, r.Header)
+//
+// Stripe sends events in the API version set on the account or endpoint, which
+// can differ from the version of the SDK used here. Those events are accepted,
+// so read Data["raw"] if you depend on fields that changed between versions.
 func (c *Client) VerifyWebhook(payload []byte, headers http.Header) (*processor.WebhookEvent, error) {
 	if c.webhookSecret == "" {
 		return nil, fmt.Errorf("stripe: webhook secret not configured — pass it via stripe.Config{WebhookSecret: ...}")
 	}
 
 	signature := headers.Get("Stripe-Signature")
-	event, err := webhook.ConstructEvent(payload, signature, c.webhookSecret)
+	event, err := webhook.ConstructEventWithOptions(payload, signature, c.webhookSecret,
+		webhook.ConstructEventOptions{IgnoreAPIVersionMismatch: true})
 	if err != nil {
 		return nil, processor.ErrWebhookInvalid
 	}
