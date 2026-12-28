@@ -2,10 +2,12 @@ package stripe
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
-	"github.com/profsaz/paybox/pkg/processor"
+	"github.com/ProfSaz/Paybox/pkg/processor"
 	gostripe "github.com/stripe/stripe-go/v84"
+	"github.com/stripe/stripe-go/v84/webhook"
 )
 
 func TestProviderName(t *testing.T) {
@@ -74,7 +76,7 @@ func TestRefundPaymentValidation(t *testing.T) {
 func TestVerifyWebhookNoSecret(t *testing.T) {
 	c := New("sk_test_fake")
 
-	_, err := c.VerifyWebhook([]byte("{}"), "sig")
+	_, err := c.VerifyWebhook([]byte("{}"), http.Header{})
 	if err == nil {
 		t.Error("expected error when webhook secret is not configured")
 	}
@@ -108,5 +110,26 @@ func TestConfigWithWebhookSecret(t *testing.T) {
 	c := New("sk_test_fake", Config{WebhookSecret: "whsec_test123"})
 	if c.webhookSecret != "whsec_test123" {
 		t.Errorf("expected webhook secret to be set")
+	}
+}
+
+func TestVerifyWebhook(t *testing.T) {
+	c := New("sk_test_fake", Config{WebhookSecret: "whsec_test"})
+
+	// The account's API version can be older than the SDK's
+	for _, version := range []string{gostripe.APIVersion, "2024-06-20"} {
+		payload := []byte(`{"id":"evt_1","object":"event","api_version":"` + version +
+			`","type":"payment_intent.succeeded","data":{"object":{"id":"pi_1"}}}`)
+		signed := webhook.GenerateTestSignedPayload(&webhook.UnsignedPayload{Payload: payload, Secret: "whsec_test"})
+		headers := http.Header{}
+		headers.Set("Stripe-Signature", signed.Header)
+
+		event, err := c.VerifyWebhook(payload, headers)
+		if err != nil || event.ID != "evt_1" || event.Type != "payment_intent.succeeded" {
+			t.Errorf("version %s: event %+v, error %v", version, event, err)
+		}
+		if _, err := c.VerifyWebhook(append(payload, ' '), headers); err != processor.ErrWebhookInvalid {
+			t.Errorf("version %s: changed payload gave %v, want ErrWebhookInvalid", version, err)
+		}
 	}
 }

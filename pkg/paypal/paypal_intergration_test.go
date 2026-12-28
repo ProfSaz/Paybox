@@ -5,8 +5,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/profsaz/paybox/pkg/paypal"
-	"github.com/profsaz/paybox/pkg/processor"
+	"github.com/ProfSaz/Paybox/pkg/paypal"
+	"github.com/ProfSaz/Paybox/pkg/processor"
 )
 
 func getTestClient(t *testing.T) *paypal.Client {

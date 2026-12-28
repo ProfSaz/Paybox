@@ -3,8 +3,10 @@ package paypal
 import (
 	"context"
 	"fmt"
-	"github.com/profsaz/paybox/pkg/processor"
+	"net/http"
 	"testing"
+
+	"github.com/ProfSaz/Paybox/pkg/processor"
 )
 
 func TestProviderName(t *testing.T) {
@@ -110,7 +112,7 @@ func TestCaptureOrderValidation(t *testing.T) {
 
 func TestVerifyWebhookNoID(t *testing.T) {
 	c, _ := New(Config{ClientID: "test", ClientSecret: "test", UseSandbox: true})
-	_, err := c.VerifyWebhook([]byte("test"), "sig")
+	_, err := c.VerifyWebhook([]byte("test"), http.Header{})
 	if err == nil {
 		t.Error("expected error when webhook_id not configured")
 	}
@@ -225,5 +227,20 @@ func TestClassifyError(t *testing.T) {
 	err = classifyError("test", &apiError{StatusCode: 429, Body: "too many"})
 	if err != processor.ErrRateLimited {
 		t.Errorf("expected ErrRateLimited, got %v", err)
+	}
+}
+
+func TestMapOrder_CaptureAmount(t *testing.T) {
+	// PayPal's capture response has no amount on the purchase unit
+	p := mapOrder(map[string]interface{}{
+		"id": "O1", "status": "COMPLETED",
+		"purchase_units": []interface{}{map[string]interface{}{
+			"payments": map[string]interface{}{"captures": []interface{}{map[string]interface{}{
+				"id": "C1", "amount": map[string]interface{}{"value": "19.99", "currency_code": "USD"},
+			}}},
+		}},
+	})
+	if p.Amount != 1999 || p.Currency != "USD" || GetCaptureID(p) != "C1" {
+		t.Errorf("got %d %s, capture %s; want 1999 USD, capture C1", p.Amount, p.Currency, GetCaptureID(p))
 	}
 }

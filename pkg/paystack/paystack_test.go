@@ -5,9 +5,10 @@ import (
 	"crypto/hmac"
 	"crypto/sha512"
 	"encoding/hex"
+	"net/http"
 	"testing"
 
-	"github.com/profsaz/paybox/pkg/processor"
+	"github.com/ProfSaz/Paybox/pkg/processor"
 )
 
 // --- Validation Tests (no API key needed) ---
@@ -201,12 +202,18 @@ func TestVerifyWebhook_ValidSignature(t *testing.T) {
 	mac.Write(payload)
 	signature := hex.EncodeToString(mac.Sum(nil))
 
-	event, err := c.VerifyWebhook(payload, signature)
+	headers := http.Header{}
+	headers.Set("X-Paystack-Signature", signature)
+
+	event, err := c.VerifyWebhook(payload, headers)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
 	if event.Type != "charge.success" {
 		t.Errorf("expected type 'charge.success', got '%s'", event.Type)
+	}
+	if event.ID != "ref_123" {
+		t.Errorf("expected id 'ref_123' from data.reference, got '%s'", event.ID)
 	}
 	if event.Provider != "paystack" {
 		t.Errorf("expected provider 'paystack', got '%s'", event.Provider)
@@ -216,7 +223,9 @@ func TestVerifyWebhook_ValidSignature(t *testing.T) {
 func TestVerifyWebhook_InvalidSignature(t *testing.T) {
 	c := New("sk_test_webhook_secret")
 	payload := []byte(`{"event":"charge.success"}`)
-	_, err := c.VerifyWebhook(payload, "invalid_signature_here")
+	headers := http.Header{}
+	headers.Set("X-Paystack-Signature", "invalid_signature_here")
+	_, err := c.VerifyWebhook(payload, headers)
 	if err != processor.ErrWebhookInvalid {
 		t.Errorf("expected ErrWebhookInvalid, got %v", err)
 	}

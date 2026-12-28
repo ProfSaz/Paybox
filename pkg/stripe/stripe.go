@@ -9,9 +9,10 @@ package stripe
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"time"
 
-	"github.com/profsaz/paybox/pkg/processor"
+	"github.com/ProfSaz/Paybox/pkg/processor"
 
 	gostripe "github.com/stripe/stripe-go/v84"
 	"github.com/stripe/stripe-go/v84/paymentintent"
@@ -188,14 +189,19 @@ func (c *Client) RefundPayment(ctx context.Context, req processor.RefundRequest)
 // Usage in an HTTP handler:
 //
 //	body, _ := io.ReadAll(r.Body)
-//	sig := r.Header.Get("Stripe-Signature")
-//	event, err := proc.VerifyWebhook(body, sig)
-func (c *Client) VerifyWebhook(payload []byte, signature string) (*processor.WebhookEvent, error) {
+//	event, err := proc.VerifyWebhook(body, r.Header)
+//
+// Stripe sends events in the API version set on the account or endpoint, which
+// can differ from the version of the SDK used here. Those events are accepted,
+// so read Data["raw"] if you depend on fields that changed between versions.
+func (c *Client) VerifyWebhook(payload []byte, headers http.Header) (*processor.WebhookEvent, error) {
 	if c.webhookSecret == "" {
 		return nil, fmt.Errorf("stripe: webhook secret not configured — pass it via stripe.Config{WebhookSecret: ...}")
 	}
 
-	event, err := webhook.ConstructEvent(payload, signature, c.webhookSecret)
+	signature := headers.Get("Stripe-Signature")
+	event, err := webhook.ConstructEventWithOptions(payload, signature, c.webhookSecret,
+		webhook.ConstructEventOptions{IgnoreAPIVersionMismatch: true})
 	if err != nil {
 		return nil, processor.ErrWebhookInvalid
 	}

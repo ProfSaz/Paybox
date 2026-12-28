@@ -18,8 +18,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/profsaz/paybox/pkg/processor"
-	"github.com/profsaz/paybox/pkg/square"
+	"github.com/ProfSaz/Paybox/pkg/processor"
+	"github.com/ProfSaz/Paybox/pkg/square"
 )
 
 func main() {

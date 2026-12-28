@@ -6,8 +6,8 @@ import (
 	"log"
 	"os"
 
-	"github.com/profsaz/paybox/pkg/processor"
-	paystripe "github.com/profsaz/paybox/pkg/stripe"
+	"github.com/ProfSaz/Paybox/pkg/processor"
+	paystripe "github.com/ProfSaz/Paybox/pkg/stripe"
 )
 
 func main() {

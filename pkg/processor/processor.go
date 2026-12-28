@@ -8,6 +8,7 @@ package processor
 import (
 	"context"
 	"errors"
+	"net/http"
 	"time"
 )
 
@@ -22,7 +23,6 @@ const (
 	StatusRequiresAction PaymentStatus = "requires_action" //some Provider needs user action (e.g. PayPal redirect)
 	StatusRefunded       PaymentStatus = "refunded"
 )
-
 
 // Payment represents a payment across any provider.
 type Payment struct {
@@ -93,8 +93,15 @@ type PaymentProcessor interface {
 	RefundPayment(ctx context.Context, req RefundRequest) (*Refund, error)
 
 	// VerifyWebhook verifies a webhook payload's authenticity and parses it.
-	// The signature parameter is provider-specific (e.g. Stripe-Signature header).
-	VerifyWebhook(payload []byte, signature string) (*WebhookEvent, error)
+	//
+	// Pass the raw request body as payload and the incoming request headers
+	// (r.Header) as headers. Each provider reads the header(s) it needs:
+	//   - Stripe:   Stripe-Signature
+	//   - Paystack: X-Paystack-Signature
+	//   - Square:   X-Square-Hmacsha256-Signature (+ configured notification URL)
+	//   - PayPal:   the Paypal-Transmission-* / Paypal-Cert-Url / Paypal-Auth-Algo
+	//               headers, verified against PayPal's REST API.
+	VerifyWebhook(payload []byte, headers http.Header) (*WebhookEvent, error)
 
 	// ProviderName returns the name of this provider (e.g. "stripe", "paypal").
 	ProviderName() string

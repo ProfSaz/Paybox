@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/profsaz/paybox/pkg/processor"
+	"github.com/ProfSaz/Paybox/pkg/processor"
 )
 
 // Integration tests require PAYSTACK_SECRET_KEY env var set.

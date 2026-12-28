@@ -47,7 +47,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/profsaz/paybox/pkg/processor"
+	"github.com/ProfSaz/Paybox/pkg/processor"
 )
 
 // Compile-time check: Client must implement PaymentProcessor.
@@ -243,11 +243,13 @@ func (c *Client) RefundPayment(ctx context.Context, req processor.RefundRequest)
 // VerifyWebhook verifies a Paystack webhook signature.
 //
 // Paystack signs webhooks with HMAC SHA512 using your secret key.
-// Pass the raw request body as payload and the x-paystack-signature header as signature.
-func (c *Client) VerifyWebhook(payload []byte, signature string) (*processor.WebhookEvent, error) {
+// Pass the raw request body as payload and the request headers (r.Header).
+func (c *Client) VerifyWebhook(payload []byte, headers http.Header) (*processor.WebhookEvent, error) {
 	if c.secretKey == "" {
 		return nil, fmt.Errorf("paystack: secret key not configured")
 	}
+
+	signature := headers.Get("X-Paystack-Signature")
 
 	// Paystack uses HMAC SHA512
 	mac := hmac.New(sha512.New, []byte(c.secretKey))
@@ -265,8 +267,15 @@ func (c *Client) VerifyWebhook(payload []byte, signature string) (*processor.Web
 
 	eventType, _ := event["event"].(string)
 
+	// Paystack payloads carry no top-level event ID; use the transaction
+	// reference from the nested data object when present.
+	var eventID string
+	if data, ok := event["data"].(map[string]interface{}); ok {
+		eventID, _ = data["reference"].(string)
+	}
+
 	return &processor.WebhookEvent{
-		ID:       fmt.Sprintf("%v", event["event"]),
+		ID:       eventID,
 		Type:     eventType,
 		Provider: "paystack",
 		Data:     event,
@@ -429,7 +438,7 @@ func mapRefund(data map[string]interface{}, transactionRef string) *processor.Re
 		r.Reason = reason
 	}
 
-	if createdAt, ok := data["createdAt"].(string); ok {
+	if createdAt, ok := data["created_at"].(string); ok {
 		if t, err := time.Parse(time.RFC3339, createdAt); err == nil {
 			r.CreatedAt = t
 		}
