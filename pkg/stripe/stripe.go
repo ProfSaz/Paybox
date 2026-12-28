@@ -9,9 +9,10 @@ package stripe
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"time"
 
-	"github.com/profsaz/paybox/pkg/processor"
+	"github.com/ProfSaz/Paybox/pkg/processor"
 
 	gostripe "github.com/stripe/stripe-go/v84"
 	"github.com/stripe/stripe-go/v84/paymentintent"
@@ -190,11 +191,12 @@ func (c *Client) RefundPayment(ctx context.Context, req processor.RefundRequest)
 //	body, _ := io.ReadAll(r.Body)
 //	sig := r.Header.Get("Stripe-Signature")
 //	event, err := proc.VerifyWebhook(body, sig)
-func (c *Client) VerifyWebhook(payload []byte, signature string) (*processor.WebhookEvent, error) {
+func (c *Client) VerifyWebhook(payload []byte, headers http.Header) (*processor.WebhookEvent, error) {
 	if c.webhookSecret == "" {
 		return nil, fmt.Errorf("stripe: webhook secret not configured — pass it via stripe.Config{WebhookSecret: ...}")
 	}
 
+	signature := headers.Get("Stripe-Signature")
 	event, err := webhook.ConstructEvent(payload, signature, c.webhookSecret)
 	if err != nil {
 		return nil, processor.ErrWebhookInvalid

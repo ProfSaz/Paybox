@@ -1,4 +1,4 @@
-module github.com/profsaz/paybox
+module github.com/ProfSaz/Paybox
 
 go 1.21
 

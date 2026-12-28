@@ -30,7 +30,7 @@ PayBox abstracts away the differences between payment processors, allowing you t
 
 ### Installation
 ```bash
-go get github.com/profsaz/paybox
+go get github.com/ProfSaz/Paybox
 ```
 
 ### Basic Usage
@@ -42,8 +42,8 @@ import (
     "fmt"
     "log"
 
-    "github.com/profsaz/paybox/pkg/processor"
-    "github.com/profsaz/paybox/pkg/stripe"
+    "github.com/ProfSaz/Paybox/pkg/processor"
+    "github.com/ProfSaz/Paybox/pkg/stripe"
 )
 
 func main() {
@@ -108,9 +108,6 @@ paybox/
 │   ├── paystack_example/
 │   ├── comparison_example/
 │   └── webhook_server/
-├── internal/
-│   └── httpclient/      # Shared HTTP client utilities
-├── docs/                # Setup guides
 ├── Makefile
 └── .env.example
 ```
@@ -162,7 +159,7 @@ type PaymentProcessor interface {
     CreatePayment(ctx context.Context, req CreatePaymentRequest) (*Payment, error)
     GetPayment(ctx context.Context, paymentID string) (*Payment, error)
     RefundPayment(ctx context.Context, req RefundRequest) (*Refund, error)
-    VerifyWebhook(payload []byte, signature string) (*WebhookEvent, error)
+    VerifyWebhook(payload []byte, headers http.Header) (*WebhookEvent, error)
     ProviderName() string
 }
 ```

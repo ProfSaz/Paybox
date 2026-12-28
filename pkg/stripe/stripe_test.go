@@ -2,9 +2,10 @@ package stripe
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
-	"github.com/profsaz/paybox/pkg/processor"
+	"github.com/ProfSaz/Paybox/pkg/processor"
 	gostripe "github.com/stripe/stripe-go/v84"
 )
 
@@ -74,7 +75,7 @@ func TestRefundPaymentValidation(t *testing.T) {
 func TestVerifyWebhookNoSecret(t *testing.T) {
 	c := New("sk_test_fake")
 
-	_, err := c.VerifyWebhook([]byte("{}"), "sig")
+	_, err := c.VerifyWebhook([]byte("{}"), http.Header{})
 	if err == nil {
 		t.Error("expected error when webhook secret is not configured")
 	}

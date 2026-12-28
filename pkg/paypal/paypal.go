@@ -40,19 +40,17 @@ package paypal
 import (
 	"bytes"
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/profsaz/paybox/pkg/processor"
+	"github.com/ProfSaz/Paybox/pkg/processor"
 )
 
 // Compile-time check: Client must implement PaymentProcessor.
@@ -289,20 +287,59 @@ func (c *Client) RefundPayment(ctx context.Context, req processor.RefundRequest)
 	return mapRefund(result, req.PaymentID), nil
 }
 
-// VerifyWebhook verifies a PayPal webhook signature.
+// verifyWebhookRequest is the body sent to PayPal's
+// /v1/notifications/verify-webhook-signature endpoint.
+type verifyWebhookRequest struct {
+	AuthAlgo         string          `json:"auth_algo"`
+	CertURL          string          `json:"cert_url"`
+	TransmissionID   string          `json:"transmission_id"`
+	TransmissionSig  string          `json:"transmission_sig"`
+	TransmissionTime string          `json:"transmission_time"`
+	WebhookID        string          `json:"webhook_id"`
+	WebhookEvent     json.RawMessage `json:"webhook_event"`
+}
+
+// VerifyWebhook verifies a PayPal webhook by calling PayPal's
+// /v1/notifications/verify-webhook-signature endpoint.
 //
-// For production, you should call PayPal's /v1/notifications/verify-webhook-signature
-// endpoint. This implementation does a basic HMAC check.
-func (c *Client) VerifyWebhook(payload []byte, signature string) (*processor.WebhookEvent, error) {
+// PayPal does not use a simple shared-secret HMAC. Each delivery carries a set
+// of Paypal-Transmission-* headers plus a certificate URL; authenticity is
+// established by asking PayPal to validate them against the configured
+// WebhookID. Pass the incoming request headers (r.Header) so this can read:
+//
+//	Paypal-Transmission-Id, Paypal-Transmission-Time, Paypal-Transmission-Sig,
+//	Paypal-Cert-Url, Paypal-Auth-Algo
+func (c *Client) VerifyWebhook(payload []byte, headers http.Header) (*processor.WebhookEvent, error) {
 	if c.config.WebhookID == "" {
-		return nil, fmt.Errorf("paypal: webhook_id not configured")
+		return nil, fmt.Errorf("paypal: webhook_id not configured — set paypal.Config{WebhookID: ...}")
 	}
 
-	mac := hmac.New(sha256.New, []byte(c.config.ClientSecret))
-	mac.Write(payload)
-	expectedSig := base64.StdEncoding.EncodeToString(mac.Sum(nil))
+	transmissionID := headers.Get("Paypal-Transmission-Id")
+	transmissionSig := headers.Get("Paypal-Transmission-Sig")
+	certURL := headers.Get("Paypal-Cert-Url")
+	if transmissionID == "" || transmissionSig == "" || certURL == "" {
+		return nil, fmt.Errorf("paypal: missing required Paypal-Transmission-* webhook headers")
+	}
 
-	if !hmac.Equal([]byte(expectedSig), []byte(signature)) {
+	// PayPal expects the raw event object (not a string) under webhook_event.
+	verifyReq := verifyWebhookRequest{
+		AuthAlgo:         headers.Get("Paypal-Auth-Algo"),
+		CertURL:          certURL,
+		TransmissionID:   transmissionID,
+		TransmissionSig:  transmissionSig,
+		TransmissionTime: headers.Get("Paypal-Transmission-Time"),
+		WebhookID:        c.config.WebhookID,
+		WebhookEvent:     json.RawMessage(payload),
+	}
+
+	var verifyResp struct {
+		VerificationStatus string `json:"verification_status"`
+	}
+	if err := c.doRequest(context.Background(), http.MethodPost,
+		"/v1/notifications/verify-webhook-signature", verifyReq, &verifyResp); err != nil {
+		return nil, fmt.Errorf("paypal: webhook verification request failed: %w", err)
+	}
+	if verifyResp.VerificationStatus != "SUCCESS" {
 		return nil, processor.ErrWebhookInvalid
 	}
 
@@ -589,29 +626,62 @@ func classifyError(op string, err error) error {
 	return fmt.Errorf("paypal %s: %w", op, err)
 }
 
-// formatAmount converts cents to decimal string ("15.00").
-// Zero-decimal currencies like JPY are not divided.
+// formatAmount converts minor units (cents) to a decimal string ("15.00").
+// Zero-decimal currencies like JPY are not divided. Uses integer math only —
+// money must never round-trip through float.
 func formatAmount(amount int64, currency string) string {
-	currency = strings.ToUpper(currency)
-	switch currency {
-	case "JPY", "KRW", "VND":
-		return fmt.Sprintf("%d", amount)
-	default:
-		return fmt.Sprintf("%.2f", float64(amount)/100.0)
+	if isZeroDecimalCurrency(currency) {
+		return strconv.FormatInt(amount, 10)
 	}
+	sign := ""
+	if amount < 0 {
+		sign = "-"
+		amount = -amount
+	}
+	return fmt.Sprintf("%s%d.%02d", sign, amount/100, amount%100)
 }
 
-// parseAmount converts decimal string ("15.00") back to cents.
+// parseAmount converts a decimal string ("15.00") back to minor units (cents).
+// Parses by integer arithmetic on the major/minor parts to avoid float rounding.
 func parseAmount(value string, currency string) int64 {
-	currency = strings.ToUpper(currency)
-	switch currency {
-	case "JPY", "KRW", "VND":
-		var n int64
-		fmt.Sscanf(value, "%d", &n)
+	value = strings.TrimSpace(value)
+	if isZeroDecimalCurrency(currency) {
+		n, _ := strconv.ParseInt(value, 10, 64)
 		return n
+	}
+
+	neg := strings.HasPrefix(value, "-")
+	value = strings.TrimPrefix(value, "-")
+
+	parts := strings.SplitN(value, ".", 2)
+	major, _ := strconv.ParseInt(parts[0], 10, 64)
+
+	var minor int64
+	if len(parts) == 2 {
+		frac := parts[1]
+		if len(frac) > 2 {
+			frac = frac[:2] // truncate extra precision
+		}
+		for len(frac) < 2 {
+			frac += "0" // pad "5" -> "50"
+		}
+		minor, _ = strconv.ParseInt(frac, 10, 64)
+	}
+
+	cents := major*100 + minor
+	if neg {
+		cents = -cents
+	}
+	return cents
+}
+
+// isZeroDecimalCurrency reports whether a currency has no minor unit (amounts
+// are expressed in whole units, e.g. JPY).
+func isZeroDecimalCurrency(currency string) bool {
+	switch strings.ToUpper(currency) {
+	case "JPY", "KRW", "VND", "CLP", "ISK", "XAF", "XOF", "BIF", "DJF", "GNF", "KMF", "MGA", "PYG", "RWF", "UGX", "VUV", "XPF":
+		return true
 	default:
-		var f float64
-		fmt.Sscanf(value, "%f", &f)
-		return int64(f * 100)
+		return false
 	}
 }

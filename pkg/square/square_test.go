@@ -2,9 +2,10 @@ package square
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
-	"github.com/profsaz/paybox/pkg/processor"
+	"github.com/ProfSaz/Paybox/pkg/processor"
 )
 
 func TestProviderName(t *testing.T) {
@@ -134,7 +135,7 @@ func TestMapCurrency(t *testing.T) {
 
 func TestVerifyWebhookNoKey(t *testing.T) {
 	c := New("fake_token", "fake_location") // No webhook key configured
-	_, err := c.VerifyWebhook([]byte("test"), "sig")
+	_, err := c.VerifyWebhook([]byte("test"), http.Header{})
 	if err == nil {
 		t.Error("expected error when webhook key not configured")
 	}

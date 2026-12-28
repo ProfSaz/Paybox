@@ -5,8 +5,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/profsaz/paybox/pkg/processor"
-	"github.com/profsaz/paybox/pkg/stripe"
+	"github.com/ProfSaz/Paybox/pkg/processor"
+	"github.com/ProfSaz/Paybox/pkg/stripe"
 )
 
 // getTestClient returns a Stripe client using your sandbox key.

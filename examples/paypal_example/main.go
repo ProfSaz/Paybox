@@ -16,8 +16,8 @@ import (
 	"log"
 	"os"
 
-	"github.com/profsaz/paybox/pkg/paypal"
-	"github.com/profsaz/paybox/pkg/processor"
+	"github.com/ProfSaz/Paybox/pkg/paypal"
+	"github.com/ProfSaz/Paybox/pkg/processor"
 )
 
 func main() {

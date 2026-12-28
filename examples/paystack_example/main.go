@@ -22,8 +22,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/profsaz/paybox/pkg/paystack"
-	"github.com/profsaz/paybox/pkg/processor"
+	"github.com/ProfSaz/Paybox/pkg/paystack"
+	"github.com/ProfSaz/Paybox/pkg/processor"
 )
 
 func main() {

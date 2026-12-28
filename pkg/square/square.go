@@ -26,11 +26,12 @@ package square
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
 
-	"github.com/profsaz/paybox/pkg/processor"
+	"github.com/ProfSaz/Paybox/pkg/processor"
 
 	gosquare "github.com/square/square-go-sdk"
 	squareclient "github.com/square/square-go-sdk/client"
@@ -43,9 +44,10 @@ var _ processor.PaymentProcessor = (*Client)(nil)
 
 // Client is the Square implementation of processor.PaymentProcessor.
 type Client struct {
-	client        *squareclient.Client
-	locationID    string
-	webhookSigKey string
+	client                 *squareclient.Client
+	locationID             string
+	webhookSigKey          string
+	webhookNotificationURL string
 }
 
 // Config holds settings for the Square client.
@@ -77,15 +79,17 @@ func New(accessToken, locationID string, opts ...Config) *Client {
 
 	sqClient := squareclient.NewClient(clientOpts...)
 
-	var webhookKey string
+	var webhookKey, webhookURL string
 	if len(opts) > 0 {
 		webhookKey = opts[0].WebhookSignatureKey
+		webhookURL = opts[0].WebhookNotificationURL
 	}
 
 	return &Client{
-		client:        sqClient,
-		locationID:    locationID,
-		webhookSigKey: webhookKey,
+		client:                 sqClient,
+		locationID:             locationID,
+		webhookSigKey:          webhookKey,
+		webhookNotificationURL: webhookURL,
 	}
 }
 
@@ -240,31 +244,47 @@ func (c *Client) RefundPayment(ctx context.Context, req processor.RefundRequest)
 // Square uses HMAC-SHA256 to sign webhooks. Pass the raw request body
 // as payload and the x-square-hmacsha256-signature header as signature.
 //
-// You must configure WebhookSignatureKey and WebhookNotificationURL in Config.
-func (c *Client) VerifyWebhook(payload []byte, signature string) (*processor.WebhookEvent, error) {
+// You must configure WebhookSignatureKey and WebhookNotificationURL in Config —
+// Square's HMAC is computed over (notificationURL + body), so verification
+// cannot succeed without the exact endpoint URL Square delivers to.
+func (c *Client) VerifyWebhook(payload []byte, headers http.Header) (*processor.WebhookEvent, error) {
 	if c.webhookSigKey == "" {
-		return nil, fmt.Errorf("square: webhook signature key not configured")
+		return nil, fmt.Errorf("square: webhook signature key not configured — set square.Config{WebhookSignatureKey: ...}")
+	}
+	if c.webhookNotificationURL == "" {
+		return nil, fmt.Errorf("square: webhook notification URL not configured — set square.Config{WebhookNotificationURL: ...}")
 	}
 
-	// Use the SDK's built-in signature verification
+	signature := headers.Get("X-Square-Hmacsha256-Signature")
+
+	// Use the SDK's built-in signature verification. Square signs
+	// HMAC-SHA256(signatureKey, notificationURL + requestBody).
 	err := c.client.Webhooks.VerifySignature(
 		context.Background(),
 		&gosquare.VerifySignatureRequest{
 			RequestBody:     string(payload),
 			SignatureHeader: signature,
 			SignatureKey:    c.webhookSigKey,
-			NotificationURL: "", // Will be set by caller if needed
+			NotificationURL: c.webhookNotificationURL,
 		},
 	)
 	if err != nil {
 		return nil, processor.ErrWebhookInvalid
 	}
 
+	// Parse the event so callers get the real type/id, not a placeholder.
+	var event map[string]interface{}
+	if err := json.Unmarshal(payload, &event); err != nil {
+		return nil, fmt.Errorf("square: failed to parse webhook payload: %w", err)
+	}
+	eventType, _ := event["type"].(string)
+	eventID, _ := event["event_id"].(string)
+
 	return &processor.WebhookEvent{
-		ID:       "square_webhook",
-		Type:     "webhook.verified",
+		ID:       eventID,
+		Type:     eventType,
 		Provider: "square",
-		Data:     map[string]interface{}{"raw": string(payload)},
+		Data:     event,
 	}, nil
 }
 

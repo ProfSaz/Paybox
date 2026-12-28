@@ -17,11 +17,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/profsaz/paybox/pkg/paypal"
-	"github.com/profsaz/paybox/pkg/paystack"
-	"github.com/profsaz/paybox/pkg/processor"
-	"github.com/profsaz/paybox/pkg/square"
-	"github.com/profsaz/paybox/pkg/stripe"
+	"github.com/ProfSaz/Paybox/pkg/paypal"
+	"github.com/ProfSaz/Paybox/pkg/paystack"
+	"github.com/ProfSaz/Paybox/pkg/processor"
+	"github.com/ProfSaz/Paybox/pkg/square"
+	"github.com/ProfSaz/Paybox/pkg/stripe"
 )
 
 func main() {
@@ -117,7 +117,7 @@ func runPayment(proc processor.PaymentProcessor) {
 		ReturnURL:     "https://example.com/callback",
 	}
 
-	// For Stripe/Square,  a payment method for immediate completion is needed in the request. 
+	// For Stripe/Square,  a payment method for immediate completion is needed in the request.
 	if name == "stripe" {
 		req.PaymentMethod = "pm_card_visa"
 	} else if name == "square" {

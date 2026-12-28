@@ -3,8 +3,10 @@ package paypal
 import (
 	"context"
 	"fmt"
-	"github.com/profsaz/paybox/pkg/processor"
+	"net/http"
 	"testing"
+
+	"github.com/ProfSaz/Paybox/pkg/processor"
 )
 
 func TestProviderName(t *testing.T) {
@@ -110,7 +112,7 @@ func TestCaptureOrderValidation(t *testing.T) {
 
 func TestVerifyWebhookNoID(t *testing.T) {
 	c, _ := New(Config{ClientID: "test", ClientSecret: "test", UseSandbox: true})
-	_, err := c.VerifyWebhook([]byte("test"), "sig")
+	_, err := c.VerifyWebhook([]byte("test"), http.Header{})
 	if err == nil {
 		t.Error("expected error when webhook_id not configured")
 	}

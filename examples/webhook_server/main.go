@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"os"
 
-	paystripe "github.com/profsaz/paybox/pkg/stripe"
+	paystripe "github.com/ProfSaz/Paybox/pkg/stripe"
 )
 
 func main() {
@@ -34,11 +34,9 @@ func main() {
 			return
 		}
 
-		// Get the signature header
-		signature := r.Header.Get("Stripe-Signature")
-
-		// Verify and parse the webhook
-		event, err := proc.VerifyWebhook(body, signature)
+		// Verify and parse the webhook. Pass the request headers through —
+		// each provider reads the signature header(s) it needs.
+		event, err := proc.VerifyWebhook(body, r.Header)
 		if err != nil {
 			log.Printf("❌ Webhook verification failed: %v", err)
 			http.Error(w, "Invalid signature", http.StatusBadRequest)
